@@ -186,14 +186,14 @@ const initial={
  ],sales:[]
 };
 let db=JSON.parse(JSON.stringify(initial));
-let cloudReady=false, savingCloud=false, cloudUpdatedAt=null, editingProductCode=null, editingHamperCode=null;
+let cloudReady=false, savingCloud=false, cloudUpdatedAt=null, editingProductCode=null, editingHamperCode=null, realtimeChannel=null, applyingRemoteChange=false;
 let activeHamper=null, saleItems=[], orderLines=[];
 
 const money=n=>"Rs. "+Number(n||0).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function save(){
  localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));
- if(!cloudReady)return;
+ if(!cloudReady||applyingRemoteChange)return;
  savingCloud=true;
  const nextStamp=new Date().toISOString();
  const {data,error}=await supabaseClient.from("arpico_hamper_state").update({payload:db,updated_at:nextStamp}).eq("id","main").eq("updated_at",cloudUpdatedAt).select("updated_at").maybeSingle();
@@ -337,20 +337,47 @@ function renderAll(){
 }
 function editHamper(code){let h=db.hampers.find(x=>x.code===code);document.getElementById("newCode").value=h.code;document.getElementById("newName").value=h.name;document.getElementById("newPack").value=h.pack;document.getElementById("newPrice").value=h.price;window.scrollTo({top:0,behavior:"smooth"})}
 function exportSales(){let rows=[["Receipt","Date","Customer","Phone","Hamper code","Hamper name","Hamper qty","Order total"]];db.sales.forEach(s=>{if(s.lines&&s.lines.length){s.lines.forEach(line=>rows.push([s.id,s.date,s.customer,s.phone,line.code,line.name,line.qty,s.total]));}else rows.push([s.id,s.date,s.customer,s.phone,s.hamper,s.name,s.qty,s.total]);});let csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="ARPICO_Hamper_Sales.csv";a.click();URL.revokeObjectURL(a.href)}
+function stopRealtimeSync(){
+ if(realtimeChannel){supabaseClient.removeChannel(realtimeChannel);realtimeChannel=null;}
+}
+function startRealtimeSync(){
+ stopRealtimeSync();
+ realtimeChannel=supabaseClient
+  .channel('arpico-hamper-state-live')
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'arpico_hamper_state',filter:'id=eq.main'},async(payload)=>{
+   const row=payload.new;
+   if(!cloudReady||!row?.payload||row.updated_at===cloudUpdatedAt||savingCloud)return;
+   applyingRemoteChange=true;
+   try{
+    db=row.payload;cloudUpdatedAt=row.updated_at;
+    localStorage.setItem('arpicoHamperPOS',JSON.stringify(db));
+    renderAll();renderCart();
+    toast('Updated from another PC.');
+   }finally{applyingRemoteChange=false;}
+  })
+  .subscribe((status,error)=>{
+   const label=document.getElementById('signedInAs');
+   if(label&&cloudReady){
+    const who=label.dataset.user||label.textContent.replace(/ · .*/, '');
+    label.textContent=who+(status==='SUBSCRIBED'?' · Live sync connected':status==='CHANNEL_ERROR'||status==='TIMED_OUT'?' · Live sync reconnecting':' · Connecting live sync…');
+   }
+   if(error)console.warn('Realtime subscription:',error);
+  });
+}
 async function loadCloudState(){
  const {data,error}=await supabaseClient.from("arpico_hamper_state").select("payload,updated_at").eq("id","main").maybeSingle();
  if(error)throw error;
  if(data&&data.payload){db=data.payload;cloudUpdatedAt=data.updated_at;}
  else {db=JSON.parse(localStorage.getItem("arpicoHamperPOS"))||JSON.parse(JSON.stringify(initial));const created=await supabaseClient.from("arpico_hamper_state").insert({id:"main",payload:db}).select("updated_at").single();if(created.error)throw created.error;cloudUpdatedAt=created.data.updated_at;}
- cloudReady=true;localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));renderAll();renderCart();
+ cloudReady=true;localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));renderAll();renderCart();startRealtimeSync();
 }
 async function handleLogin(email,password){document.getElementById("authError").textContent="";document.getElementById("loginButton").disabled=true;document.getElementById("loginButton").textContent="Signing in...";const {error}=await supabaseClient.auth.signInWithPassword({email,password});document.getElementById("loginButton").disabled=false;document.getElementById("loginButton").textContent="Sign in";if(error){document.getElementById("authError").textContent=error.message;return;}await showApp();}
-async function showApp(){try{const {data:{user}}=await supabaseClient.auth.getUser();if(!user)return;await loadCloudState();document.getElementById("signedInAs").textContent=user.email||"Signed in";document.getElementById("authPanel").style.display="none";document.getElementById("appShell").style.display="block";}catch(e){document.getElementById("authError").textContent="Unable to load cloud data: "+e.message;await supabaseClient.auth.signOut();}}
-async function signOut(){cloudReady=false;await supabaseClient.auth.signOut();document.getElementById("appShell").style.display="none";document.getElementById("authPanel").style.display="grid";}
+async function showApp(){try{const {data:{user}}=await supabaseClient.auth.getUser();if(!user)return;await loadCloudState();document.getElementById("signedInAs").dataset.user=user.email||"Signed in";document.getElementById("signedInAs").textContent=(user.email||"Signed in")+" · Live sync connecting…";document.getElementById("authPanel").style.display="none";document.getElementById("appShell").style.display="block";}catch(e){document.getElementById("authError").textContent="Unable to load cloud data: "+e.message;await supabaseClient.auth.signOut();}}
+async function signOut(){cloudReady=false;stopRealtimeSync();await supabaseClient.auth.signOut();document.getElementById("appShell").style.display="none";document.getElementById("authPanel").style.display="grid";}
 document.getElementById("loginForm").addEventListener("submit",e=>{e.preventDefault();handleLogin(document.getElementById("loginEmail").value.trim(),document.getElementById("loginPassword").value);});
 supabaseClient.auth.getSession().then(({data})=>{if(data.session)showApp();});
 document.addEventListener("visibilitychange",async()=>{if(document.visibilityState==="visible"&&cloudReady&&!savingCloud){const {data,error}=await supabaseClient.from("arpico_hamper_state").select("payload,updated_at").eq("id","main").maybeSingle();if(!error&&data?.payload&&data.updated_at!==cloudUpdatedAt){db=data.payload;cloudUpdatedAt=data.updated_at;localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));renderAll();renderCart();}}});
-supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT"){cloudReady=false;document.getElementById("appShell").style.display="none";document.getElementById("authPanel").style.display="grid";}});
+supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT"){cloudReady=false;stopRealtimeSync();document.getElementById("appShell").style.display="none";document.getElementById("authPanel").style.display="grid";}});
 </script>
 </body>
 </html>
