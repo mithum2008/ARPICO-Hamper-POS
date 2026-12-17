@@ -387,7 +387,8 @@ function startRealtimeSync(){
    applyingRemoteChange=true;
    try{
     db={...row.payload,products:db.products};cloudUpdatedAt=row.updated_at;
-    localStorage.setItem('arpicoHamperPOS',JSON.stringify(db));
+    await loadInventoryCatalog();
+    localStorage.setItem('arpicoHamperPOS',JSON.stringify({...db,products:[]}));
     renderAll();renderCart();
     toast('Updated from another PC.');
    }finally{applyingRemoteChange=false;}
