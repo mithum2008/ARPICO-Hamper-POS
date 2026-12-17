@@ -131,7 +131,7 @@ main{max-width:1440px;margin:24px auto;padding:0 24px 40px}.page{display:none}.p
 
 <section id="inventory" class="page">
  <div class="heading"><div><h2>Product inventory</h2><p>Stock-on-hand is reduced when a sale is completed.</p></div><button class="btn no-print" onclick="addProduct()">＋ Add product</button></div>
- <div class="card"><div class="row no-print" style="margin-bottom:14px"><div class="field"><label>Search inventory by item name or code</label><input id="inventorySearch" type="search" placeholder="Type item name or code..." oninput="renderInventory()"></div></div><div class="table-wrap"><table><thead><tr><th>Code</th><th>Product</th><th>Unit</th><th>Opening stock</th><th>Used</th><th>Available</th><th>Unit price (Rs.)</th><th>Actions</th></tr></thead><tbody id="inventoryRows"></tbody></table></div></div>
+ <div class="card"><div class="row no-print" style="margin-bottom:14px"><div class="field"><label>Search inventory by PLU, item code or name</label><input id="inventorySearch" type="search" placeholder="Type PLU, item code or item name..." oninput="renderInventory()"></div><button class="btn secondary" onclick="openInventoryImport()">Import TXT file</button></div><div id="inventoryImportPanel" class="card" style="display:none;background:#f7f9fc"><h3>Bulk inventory import</h3><p class="hint">PLU → Product code · ITEMCODE → Item code · ITEMDISCRIPTION → Product name · PRICE → Unit price. BARCODE and EAN CODE are ignored. New items start with zero stock; existing stock and usage are preserved.</p><div class="field"><label>Select master TXT file</label><input id="inventoryFile" type="file" accept=".txt,.dat,text/plain"></div><div id="inventoryImportPreview" class="hint" style="margin-top:12px"></div><div class="row" style="margin-top:12px"><button class="btn" onclick="previewInventoryImport()">Preview file</button><button class="btn" id="applyInventoryImportBtn" disabled onclick="applyInventoryImport()">Confirm & import</button><button class="btn secondary" onclick="closeInventoryImport()">Close</button></div><div id="inventoryImportProgress" class="hint" style="margin-top:10px"></div></div><div class="table-wrap"><table><thead><tr><th>PLU / Code</th><th>Item code</th><th>Product</th><th>Unit</th><th>Opening stock</th><th>Used</th><th>Available</th><th>Unit price (Rs.)</th><th>Actions</th></tr></thead><tbody id="inventoryRows"></tbody></table></div><div id="inventoryPageInfo" class="hint" style="margin-top:10px"></div></div></div>
 </section>
 
 <section id="setup" class="page">
@@ -146,8 +146,8 @@ main{max-width:1440px;margin:24px auto;padding:0 24px 40px}.page{display:none}.p
   </div>
   <div class="card">
    <h3>Add / update product</h3>
-   <div class="form-row"><div class="field"><label>Product code</label><input id="prodCode" placeholder="P008"></div><div class="field"><label>Product name</label><input id="prodName" placeholder="Product name"></div></div>
-   <div class="form-row"><div class="field"><label>Unit</label><input id="prodUnit" placeholder="Pack / Each"></div><div class="field"><label>Unit price (Rs.)</label><input id="prodPrice" type="number" placeholder="0"></div></div>
+   <div class="form-row"><div class="field"><label>Product code / PLU</label><input id="prodCode" placeholder="P008"></div><div class="field"><label>Item code</label><input id="prodItemCode" placeholder="Item code"></div></div><div class="form-row"><div class="field"><label>Product name</label><input id="prodName" placeholder="Product name"></div><div class="field"><label>Unit</label><input id="prodUnit" placeholder="Pack / Each"></div></div>
+   <div class="form-row"><div class="field"><label>Unit price (Rs.)</label><input id="prodPrice" type="number" placeholder="0"></div></div>
    <div class="form-row"><div class="field"><label>Opening stock</label><input id="prodStock" type="number" placeholder="0"></div><div class="field"><label>Reorder level</label><input id="prodReorder" type="number" placeholder="0"></div></div>
    <button class="btn" onclick="saveProduct()">Save product</button>
    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
@@ -204,11 +204,12 @@ let activeHamper=null, saleItems=[], orderLines=[], currentInvoiceId=null;
 const money=n=>"Rs. "+Number(n||0).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function save(){
- localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));
+ localStorage.setItem("arpicoHamperPOS",JSON.stringify({...db,products:[]}));
  if(!cloudReady||applyingRemoteChange)return;
  savingCloud=true;
  const nextStamp=new Date().toISOString();
- const {data,error}=await supabaseClient.from("arpico_hamper_state").update({payload:db,updated_at:nextStamp}).eq("id","main").eq("updated_at",cloudUpdatedAt).select("updated_at").maybeSingle();
+ const payload={...db,products:[]};
+ const {data,error}=await supabaseClient.from("arpico_hamper_state").update({payload,updated_at:nextStamp}).eq("id","main").eq("updated_at",cloudUpdatedAt).select("updated_at").maybeSingle();
  savingCloud=false;
  if(error){toast("Cloud save failed: "+error.message);console.error(error);return;}
  if(!data){
@@ -276,7 +277,7 @@ async function completeSale(){
  const savedLines=orderLines.map(line=>({...line,items:line.items.map(x=>({...x}))}));
  const total=savedLines.reduce((s,line)=>s+calculateLine(line).total,0),totalQty=savedLines.reduce((s,line)=>s+line.qty,0),id="HAM-"+String(Date.now()).slice(-7);
  const customer=document.getElementById("customerName").value.trim()||"Walk-in customer",phone=document.getElementById("customerPhone").value.trim();
- Object.entries(required).forEach(([code,qty])=>{const p=db.products.find(x=>x.code===code);if(p)p.used+=qty;});
+ for(const [code,qty] of Object.entries(required)){const p=db.products.find(x=>x.code===code);if(p){p.used+=qty;const {error}=await supabaseClient.from("arpico_inventory_items").update({used:p.used}).eq("product_code",code);if(error){toast("Stock update failed for "+code+": "+error.message);return;}}}
  const sale={id,date:new Date().toISOString(),customer,phone,hamper:savedLines.length===1?savedLines[0].code:"MULTIPLE",name:savedLines.length===1?savedLines[0].name:savedLines.length+" hamper types",pack:savedLines.map(x=>x.pack).join(", "),qty:totalQty,total,lines:savedLines};
  db.sales.unshift(sale);await save();renderAll();toast("Complete order saved. Receipt "+id);showInvoice(sale);resetSale();
 }
@@ -298,18 +299,20 @@ function resetSale(){
  renderCart();
 }
 function addProduct(){document.querySelector('[data-tab="setup"]').click();document.getElementById("prodCode").focus()}
-function saveProduct(){
+async function saveProduct(){
  let code=document.getElementById("prodCode").value.trim().toUpperCase(),name=document.getElementById("prodName").value.trim();if(!code||!name){toast("Enter product code and name.");return}
  let oldCode=editingProductCode, p=oldCode?db.products.find(x=>x.code===oldCode):db.products.find(x=>x.code===code);
  if(db.products.some(x=>x.code===code&&x!==p)){toast("Another product already uses this code.");return}
- let obj={code,name,unit:document.getElementById("prodUnit").value||"Each",price:Number(document.getElementById("prodPrice").value)||0,stock:Number(document.getElementById("prodStock").value)||0,used:p?p.used:0,reorder:Number(document.getElementById("prodReorder").value)||0};
+ let obj={code,itemCode:document.getElementById("prodItemCode").value.trim(),name,unit:document.getElementById("prodUnit").value||"Each",price:Number(document.getElementById("prodPrice").value)||0,stock:Number(document.getElementById("prodStock").value)||0,used:p?p.used:0,reorder:Number(document.getElementById("prodReorder").value)||0};
+ const {error}=await supabaseClient.from("arpico_inventory_items").upsert({product_code:obj.code,item_code:obj.itemCode,name:obj.name,unit:obj.unit,price:obj.price,stock:obj.stock,used:obj.used,reorder:obj.reorder},{onConflict:"product_code"});if(error){toast("Product save failed: "+error.message);return;}
  if(p){let previous=p.code;Object.assign(p,obj);if(previous!==code)db.recipes.forEach(r=>{if(r.product===previous)r.product=code;});}else db.products.push(obj);
- editingProductCode=null;save();renderAll();toast("Product saved.");
- ["prodCode","prodName","prodUnit","prodPrice","prodStock","prodReorder"].forEach(id=>document.getElementById(id).value="");
+ editingProductCode=null;await save();renderAll();toast("Product saved.");
+ ["prodCode","prodItemCode","prodName","prodUnit","prodPrice","prodStock","prodReorder"].forEach(id=>document.getElementById(id).value="");
 }
-function editProduct(code){let p=db.products.find(x=>x.code===code);if(!p)return;editingProductCode=p.code;document.getElementById("prodCode").value=p.code;document.getElementById("prodName").value=p.name;document.getElementById("prodUnit").value=p.unit;document.getElementById("prodPrice").value=p.price;document.getElementById("prodStock").value=p.stock;document.getElementById("prodReorder").value=p.reorder;document.querySelector('[data-tab="setup"]').click();window.scrollTo({top:0,behavior:"smooth"});}
-function deleteProduct(code){let p=db.products.find(x=>x.code===code);if(!p)return;if(!confirm("Delete "+p.name+"? This also removes it from hamper recipes. Past sales records remain."))return;db.products=db.products.filter(x=>x.code!==code);db.recipes=db.recipes.filter(r=>r.product!==code);save();renderAll();toast("Product deleted.");}
-function renderInventory(){let q=(document.getElementById("inventorySearch")?.value||"").trim().toLowerCase();let list=db.products.filter(p=>p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));document.getElementById("inventoryRows").innerHTML=list.map(p=>`<tr><td><b>${esc(p.code)}</b></td><td>${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${p.stock}</td><td>${p.used}</td><td><b style="color:${p.stock-p.used<=p.reorder?'#d9534f':'#16845b'}">${p.stock-p.used}</b></td><td>${money(p.price)}</td><td>${p.stock-p.used<=p.reorder?'<span class="tag" style="background:#fff0ef;color:#b74743">LOW STOCK</span>':''}<div style="display:flex;gap:5px;margin-top:5px"><button class="btn small secondary" onclick="editProduct('${esc(p.code)}')">Edit</button><button class="btn small danger" onclick="deleteProduct('${esc(p.code)}')">Delete</button></div></td></tr>`).join("")||'<tr><td colspan="8" class="empty">No matching inventory items.</td></tr>';}
+function editProduct(code){let p=db.products.find(x=>x.code===code);if(!p)return;editingProductCode=p.code;document.getElementById("prodCode").value=p.code;document.getElementById("prodItemCode").value=p.itemCode||"";document.getElementById("prodName").value=p.name;document.getElementById("prodUnit").value=p.unit;document.getElementById("prodPrice").value=p.price;document.getElementById("prodStock").value=p.stock;document.getElementById("prodReorder").value=p.reorder;document.querySelector('[data-tab="setup"]').click();window.scrollTo({top:0,behavior:"smooth"});}
+async function deleteProduct(code){let p=db.products.find(x=>x.code===code);if(!p)return;if(!confirm("Delete "+p.name+"? This also removes it from hamper recipes. Past sales records remain."))return;const {error}=await supabaseClient.from("arpico_inventory_items").delete().eq("product_code",code);if(error){toast("Delete failed: "+error.message);return;}db.products=db.products.filter(x=>x.code!==code);db.recipes=db.recipes.filter(r=>r.product!==code);await save();renderAll();toast("Product deleted.");}
+let inventoryMatches=[];let inventorySearchTimer=null;
+async function renderInventory(){let q=(document.getElementById("inventorySearch")?.value||"").trim();if(inventorySearchTimer)clearTimeout(inventorySearchTimer);inventorySearchTimer=setTimeout(async()=>{let query=supabaseClient.from("arpico_inventory_items").select("product_code,item_code,name,unit,price,stock,used,reorder").order("name").limit(300);if(q)query=query.or("product_code.ilike.%"+q+"%,item_code.ilike.%"+q+"%,name.ilike.%"+q+"%");const {data,error}=await query;if(error){document.getElementById("inventoryPageInfo").textContent="Inventory search failed: "+error.message;return;}inventoryMatches=data||[];document.getElementById("inventoryRows").innerHTML=inventoryMatches.map(p=>{const code=p.product_code;return `<tr><td><b>${esc(code)}</b></td><td>${esc(p.item_code||"—")}</td><td>${esc(p.name)}</td><td>${esc(p.unit)}</td><td>${p.stock}</td><td>${p.used}</td><td><b style="color:${p.stock-p.used<=p.reorder?'#d9534f':'#16845b'}">${p.stock-p.used}</b></td><td>${money(p.price)}</td><td>${p.stock-p.used<=p.reorder?'<span class="tag" style="background:#fff0ef;color:#b74743">LOW STOCK</span>':''}<div style="display:flex;gap:5px;margin-top:5px"><button class="btn small secondary" onclick="editProduct('${esc(code)}')">Edit</button><button class="btn small danger" onclick="deleteProduct('${esc(code)}')">Delete</button></div></td></tr>`}).join("")||'<tr><td colspan="9" class="empty">No matching inventory items.</td></tr>';document.getElementById("inventoryPageInfo").textContent="Showing "+inventoryMatches.length+" matching items (maximum 300 per search).";},220);}
 
 function saveHamper(){
  let code=document.getElementById("newCode").value.trim().toUpperCase(),name=document.getElementById("newName").value.trim();if(!code||!name){toast("Enter hamper code and name.");return}
@@ -332,7 +335,7 @@ function deleteRecipe(hamper,product){if(!confirm("Remove this item from the ham
 function renderAll(){
  document.getElementById("hamperCodes").innerHTML=db.hampers.map(h=>`<option value="${esc(h.code)}">${esc(h.name)}</option>`).join("");
  document.getElementById("recipeHamper").innerHTML=db.hampers.map(h=>`<option value="${esc(h.code)}">${esc(h.code)} — ${esc(h.name)}</option>`).join("");
- document.getElementById("recipeProduct").innerHTML=db.products.map(p=>`<option value="${esc(p.code)}">${esc(p.code)} — ${esc(p.name)}</option>`).join("");
+ document.getElementById("recipeProduct").innerHTML=db.products.slice(0,500).map(p=>`<option value="${esc(p.code)}">${esc(p.code)} — ${esc(p.name)}</option>`).join("");
  renderInventory();
  document.getElementById("hamperList").innerHTML=db.hampers.map(h=>`<div class="list-row"><div><b>${esc(h.code)} · ${esc(h.name)}</b><div class="hint">${esc(h.pack)} · ${money(h.price)}</div></div><div style="display:flex;gap:6px"><button class="btn small secondary" onclick="editHamper('${esc(h.code)}')">Edit</button><button class="btn small danger" onclick="deleteHamper('${esc(h.code)}')">Delete</button></div></div>`).join("");
  document.getElementById("recipeList").innerHTML=db.hampers.map(h=>{let rs=db.recipes.filter(r=>r.hamper===h.code);return `<div style="margin-bottom:12px"><b>${esc(h.code)} · ${esc(h.name)}</b>${rs.map(r=>{let pr=db.products.find(p=>p.code===r.product);return `<div class="list-row"><span class="hint">• ${esc(pr?.name||r.product)} × ${r.qty}</span><span style="display:flex;gap:5px"><button class="btn small secondary" onclick="editRecipe('${esc(r.hamper)}','${esc(r.product)}')">Edit</button><button class="btn small danger" onclick="deleteRecipe('${esc(r.hamper)}','${esc(r.product)}')">Remove</button></span></div>`}).join("")||'<div class="hint">No items defined</div>'}</div>`}).join("");
@@ -393,12 +396,13 @@ function startRealtimeSync(){
    if(error)console.warn('Realtime subscription:',error);
   });
 }
+async function loadInventoryCatalog(){let all=[],page=0,batch=1000;while(true){const {data,error}=await supabaseClient.from("arpico_inventory_items").select("product_code,item_code,name,unit,price,stock,used,reorder").order("product_code").range(page,page+batch-1);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<batch)break;page+=batch;}db.products=all.map(p=>({code:p.product_code,itemCode:p.item_code||"",name:p.name,unit:p.unit,price:Number(p.price)||0,stock:Number(p.stock)||0,used:Number(p.used)||0,reorder:Number(p.reorder)||0}));}
 async function loadCloudState(){
  const {data,error}=await supabaseClient.from("arpico_hamper_state").select("payload,updated_at").eq("id","main").maybeSingle();
  if(error)throw error;
- if(data&&data.payload){db=data.payload;cloudUpdatedAt=data.updated_at;}
- else {db=JSON.parse(localStorage.getItem("arpicoHamperPOS"))||JSON.parse(JSON.stringify(initial));const created=await supabaseClient.from("arpico_hamper_state").insert({id:"main",payload:db}).select("updated_at").single();if(created.error)throw created.error;cloudUpdatedAt=created.data.updated_at;}
- cloudReady=true;localStorage.setItem("arpicoHamperPOS",JSON.stringify(db));renderAll();renderCart();startRealtimeSync();
+ if(data&&data.payload){db={...data.payload,products:[]};cloudUpdatedAt=data.updated_at;}
+ else {db=JSON.parse(localStorage.getItem("arpicoHamperPOS"))||JSON.parse(JSON.stringify(initial));const created=await supabaseClient.from("arpico_hamper_state").insert({id:"main",payload:{...db,products:[]}}).select("updated_at").single();if(created.error)throw created.error;cloudUpdatedAt=created.data.updated_at;}
+ await loadInventoryCatalog();cloudReady=true;localStorage.setItem("arpicoHamperPOS",JSON.stringify({...db,products:[]}));renderAll();renderCart();startRealtimeSync();
 }
 async function handleLogin(email,password){document.getElementById("authError").textContent="";document.getElementById("loginButton").disabled=true;document.getElementById("loginButton").textContent="Signing in...";const {error}=await supabaseClient.auth.signInWithPassword({email,password});document.getElementById("loginButton").disabled=false;document.getElementById("loginButton").textContent="Sign in";if(error){document.getElementById("authError").textContent=error.message;return;}await showApp();}
 async function showApp(){try{const {data:{user}}=await supabaseClient.auth.getUser();if(!user)return;await loadCloudState();document.getElementById("signedInAs").dataset.user=user.email||"Signed in";document.getElementById("signedInAs").textContent=(user.email||"Signed in")+" · Live sync connecting…";document.getElementById("authPanel").style.display="none";document.getElementById("appShell").style.display="block";}catch(e){document.getElementById("authError").textContent="Unable to load cloud data: "+e.message;await supabaseClient.auth.signOut();}}
