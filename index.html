@@ -36,6 +36,23 @@ main{max-width:1440px;margin:24px auto;padding:0 24px 40px}.page{display:none}.p
 .auth-screen{min-height:100vh;display:grid;place-items:center;padding:22px;background:linear-gradient(135deg,#142b4a,#214c70)}
 .auth-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.2)}
 .auth-card h2{margin:0 0 8px;color:var(--navy)}.auth-card p{color:var(--muted);font-size:13px;line-height:1.5}.auth-card .field{margin:14px 0}.auth-error{color:#b42318;font-size:13px;min-height:18px}.sync-status{font-size:11px;color:#d8e5f1;text-align:right;margin-top:5px}
+
+/* Responsive width safeguards for Hamper Setup */
+html,body{max-width:100%;overflow-x:hidden}
+main,.page,.editor-grid,.editor-grid>.card,.form-row,.field{min-width:0}
+main{width:100%}
+.editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field input,.field select,.field textarea{min-width:0;max-width:100%}
+.editor-grid .btn{max-width:100%;white-space:normal}
+@media(max-width:900px){
+ .editor-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ .form-row{grid-template-columns:minmax(0,1fr)}
+ .editor-grid>.card{padding:15px}
+}
+
 </style>
 </head>
 <body>
