@@ -449,7 +449,39 @@ function invoiceHTML(s){
  return `<div class="invoice-paper"><div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start"><div><h2>ARPICO SUPER CENTER</h2><b>GAMPAHA</b><div class="hint">SEASONAL HAMPER · SALES INVOICE</div></div><div style="text-align:right"><h2>INVOICE</h2><b>${esc(s.id)}</b></div></div><div class="invoice-meta"><div><b>Customer</b><br>${esc(s.customer||"Walk-in customer")}<br>${esc(s.phone||"")}</div><div style="text-align:right"><b>Date & time</b><br>${new Date(s.date).toLocaleString()}</div></div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Item discount</th><th>Net amount</th></tr></thead><tbody>${rows}</tbody></table><div class="invoice-total"><div class="total-line"><span>Item subtotal</span><b>${money(subtotal)}</b></div><div class="total-line"><span>Item discounts</span><b>${money(itemDiscounts)}</b></div><div class="total-line"><span>Hamper discounts</span><b>${money(hamperDiscounts)}</b></div><div class="grand total-line"><span>NET TOTAL</span><strong>${money(s.total)}</strong></div></div><p style="text-align:center;margin-top:35px"><b>Thank you for shopping with ARPICO SUPER CENTER GAMPAHA.</b><br><span class="hint">Please keep this invoice for your records.</span></p></div>`;
 }
 function openInvoiceWindow(sales,title){const w=window.open("","_blank");if(!w){toast("Please allow pop-ups to print or save the invoice.");return}const body=sales.map(invoiceHTML).join('<div style="page-break-after:always"></div>');w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Arial,sans-serif;color:#17283f;margin:24px}.invoice-paper{max-width:820px;margin:0 auto;padding:24px}.invoice-paper h2{margin:0;color:#142b4a}.invoice-paper .invoice-meta{display:flex;justify-content:space-between;margin:18px 0;padding:12px;background:#f5f7fa}.invoice-paper table{width:100%;border-collapse:collapse;margin:16px 0;font-size:12px}.invoice-paper th,.invoice-paper td{padding:8px;border-bottom:1px solid #ddd;text-align:left}.invoice-paper th{background:#f5f7fa}.total-line{display:flex;justify-content:space-between;padding:5px}.grand{border-top:1px dashed #999;margin-top:8px;padding-top:10px;font-weight:bold}.grand strong{font-size:22px}.muted,.hint{color:#718096;font-size:11px}.invoice-total{margin-left:auto;max-width:320px}@media print{body{margin:0}.invoice-paper{padding:0}.invoice-paper{break-inside:avoid}}</style></head><body>${body}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);w.document.close();}
-function viewSale(id){const sale=db.sales.find(x=>x.id===id);if(!sale)return;const w=window.open("","_blank");if(!w){toast("Please allow pop-ups to view the invoice.");return}w.document.write(`<!doctype html><html><head><title>${esc(sale.id)}</title><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#17283f;margin:20px}.invoice-paper{max-width:820px;margin:auto}.invoice-paper h2{margin:0;color:#142b4a}.invoice-meta{display:flex;justify-content:space-between;background:#f5f7fa;padding:12px;margin:16px 0}.invoice-paper table{width:100%;border-collapse:collapse;margin:14px 0}.invoice-paper th,.invoice-paper td{padding:8px;border-bottom:1px solid #ddd;text-align:left}.total-line{display:flex;justify-content:space-between;padding:5px}.grand{border-top:1px dashed #999;padding-top:10px;font-weight:bold}.grand strong{font-size:22px}.muted,.hint{color:#718096;font-size:11px}.invoice-total{max-width:320px;margin-left:auto}</style></head><body>${invoiceHTML(sale)}<p style="text-align:center"><button onclick="window.print()">Print / Save PDF</button></p></body></html>`);w.document.close();}
+function viewSale(id){const sale=db.sales.find(x=>x.id===id);if(!sale)return;const w=window.open("","_blank");if(!w){toast("Please allow pop-ups to view the invoice.");return}w.document.write(`<!doctype html><html><head><title>${esc(sale.id)}</title><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#17283f;margin:20px}.invoice-paper{max-width:820px;margin:auto}.invoice-paper h2{margin:0;color:#142b4a}.invoice-meta{display:flex;justify-content:space-between;background:#f5f7fa;padding:12px;margin:16px 0}.invoice-paper table{width:100%;border-collapse:collapse;margin:14px 0}.invoice-paper th,.invoice-paper td{padding:8px;border-bottom:1px solid #ddd;text-align:left}.total-line{display:flex;justify-content:space-between;padding:5px}.grand{border-top:1px dashed #999;padding-top:10px;font-weight:bold}.grand strong{font-size:22px}.muted,.hint{color:#718096;font-size:11px}.invoice-total{max-width:320px;margin-left:auto}
+/* Layout correction: consistent centered content frame for desktop and laptop */
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;max-width:100%;overflow-x:hidden}
+main{
+  display:block!important;
+  width:calc(100% - 64px)!important;
+  max-width:1480px!important;
+  min-width:0!important;
+  margin:32px auto 48px!important;
+  padding:0!important;
+}
+main>.page{width:100%;max-width:100%;min-width:0}
+main>.page>.heading{margin:0 0 18px!important;padding:0!important}
+#setup .editor-grid{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+#setup .editor-grid>.card{min-width:0;width:100%;max-width:100%;overflow:hidden}
+#setup .form-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#setup .field,#setup input,#setup select{min-width:0;max-width:100%}
+#sales>.card{width:100%;max-width:100%;min-width:0}
+#sales .sales-tools{display:flex;flex-wrap:wrap;align-items:end;width:100%;max-width:100%;gap:10px}
+#sales .sales-tools .field{flex:1 1 320px;min-width:180px!important}
+#sales .table-wrap{width:100%;max-width:100%;overflow-x:auto}
+@media(max-width:900px){
+ main{width:calc(100% - 36px)!important;margin:24px auto 36px!important}
+ #setup .editor-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ main{width:calc(100% - 24px)!important;margin:18px auto 28px!important}
+ #setup .form-row{grid-template-columns:minmax(0,1fr)}
+ #sales .sales-tools .field{flex:1 1 100%;min-width:0!important}
+}
+
+</style></head><body>${invoiceHTML(sale)}<p style="text-align:center"><button onclick="window.print()">Print / Save PDF</button></p></body></html>`);w.document.close();}
 function printSale(id){const sale=db.sales.find(x=>x.id===id);if(sale)openInvoiceWindow([sale],sale.id);}
 function showInvoice(sale){currentInvoiceId=sale.id;document.getElementById("invoiceModalContent").innerHTML=invoiceHTML(sale);document.getElementById("invoiceModal").style.display="block";}
 function closeInvoice(){document.getElementById("invoiceModal").style.display="none";}
