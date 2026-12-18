@@ -71,6 +71,37 @@ main{width:100%;max-width:1440px;min-width:0}
  #pos .row>.field{flex-basis:100%}
  #pos .row>.btn{width:100%}
 }
+
+/* Final page container sizing fix — keep every tab inside a centered page frame */
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+main{
+  display:block;
+  width:calc(100% - 48px);
+  max-width:1480px;
+  min-width:0;
+  margin:24px auto 0;
+  padding:0 0 40px;
+  box-sizing:border-box;
+}
+#setup,#sales,#pos,#inventory{width:100%;min-width:0;max-width:100%}
+#setup>.editor-grid,#sales>.card,#pos>.grid,#inventory>.card{width:100%;min-width:0;max-width:100%}
+#setup .editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#sales .table-wrap{width:100%;max-width:100%;overflow-x:auto}
+#sales .sales-tools{width:100%;max-width:100%;display:flex;flex-wrap:wrap;gap:10px}
+#sales .sales-tools .field{flex:1 1 300px;min-width:0!important}
+#setup .form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+#setup .field{min-width:0}
+@media(max-width:900px){
+ main{width:calc(100% - 32px)}
+ #setup .editor-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ main{width:calc(100% - 24px);margin-top:16px;padding-bottom:28px}
+ #setup .form-row{grid-template-columns:minmax(0,1fr)}
+ #sales .sales-tools .field{flex-basis:100%}
+ #sales .sales-tools>.btn{flex:1 1 100%}
+}
+
 </style>
 </head>
 <body>
